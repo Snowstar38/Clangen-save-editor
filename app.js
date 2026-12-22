@@ -264,6 +264,7 @@ function select(value, options, onChange, { labels = {}, none, disabled = [] } =
   }
   node.value = value ?? "";
   node.addEventListener("change", () => edit(() => onChange(node.value === "" ? null : node.value)));
+  makeSearchable(node);
   return node;
 }
 

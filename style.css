@@ -35,7 +35,7 @@ button, .button { cursor: pointer; white-space: nowrap; }
 button:hover:not(:disabled), .button:hover { border-color: var(--accent); }
 button:disabled { opacity: .5; cursor: default; }
 .primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
-#file, #folder { position: absolute; width: 1px; height: 1px; padding: 0; opacity: 0; }
+#folder { position: absolute; width: 1px; height: 1px; padding: 0; opacity: 0; }
 label:has(+ input[type=file]:focus-visible), :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #message { margin: 0; padding: .6rem 1rem; background: var(--pick); }
 #message.error, .issues { background: var(--warn-bg); color: var(--warn); }

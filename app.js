@@ -670,11 +670,6 @@ function download() {
 
 GAME_VERSIONS.forEach((version, index) => $("version").append(el("option", { value: index, textContent: version.label })));
 $("version").addEventListener("change", () => edit(() => { data = GAME_VERSIONS[$("version").value]; }));
-$("file").addEventListener("change", (event) => {
-  const files = [...event.target.files];
-  event.target.value = "";
-  openFiles(files);
-});
 $("folder").addEventListener("change", (event) => {
   const files = [...event.target.files];
   event.target.value = "";

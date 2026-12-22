@@ -11,14 +11,16 @@
     <h1>Clangen Save Editor</h1>
     <div class="bar-actions">
       <label class="version" id="versionBox" hidden>Version <select id="version"></select></label>
+      <label class="button" for="folder">Load Clan folder</label>
+      <input type="file" id="folder" webkitdirectory>
       <label class="button" for="file">Load clan_cats.json</label>
-      <input type="file" id="file" accept=".json,application/json">
+      <input type="file" id="file" accept=".json,application/json" multiple>
       <button id="save" class="primary" disabled>Save File</button>
     </div>
   </header>
   <p id="message" role="status" hidden></p>
 
-  <main id="welcome">Load a clan_cats.json file to view cat data</main>
+  <main id="welcome">Load a Clan folder or clan_cats.json file to view cat data</main>
 
   <div id="workspace" hidden>
     <nav aria-label="Cats">

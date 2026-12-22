@@ -25,6 +25,7 @@ let byId = new Map();
 let current = null;
 let data = GAME_VERSIONS[0];
 let hasExtras = false;
+let clanNames = {};
 let downloaded = "";
 let nextControl = 0;
 
@@ -59,7 +60,14 @@ function placeOf(cat) {
   if (AFTERLIVES[group]) return AFTERLIVES[group];
   const old = { starclan: "StarClan", dark_forest: "Dark Forest", unknown_residence: "Unknown Residence" };
   if (old[group]) return old[group];
-  return group ? "Other Clans" : "Outside the Clan";
+  return group ? clanLabel(group) : "Outside the Clan";
+}
+
+/** Other Clans' group IDs start at 5. Older saves use names like other_clan1. */
+function clanLabel(group) {
+  if (clanNames[group]) return clanNames[group];
+  const number = Number(String(group).replace(/\D/g, ""));
+  return `Other Clan ${/^\d+$/.test(group) ? number - 4 : number}`;
 }
 
 const traitsFor = (cat) => (cat.moons <= KITTEN_MAX_MOONS ? data.kitTraits : data.traits);
@@ -521,7 +529,9 @@ function renderEditor() {
 
 function renderList() {
   const query = $("search").value.trim().toLowerCase();
-  const groups = new Map(["Your Clan", "Outside the Clan", "Other Clans", ...Object.values(AFTERLIVES)].map((name) => [name, []]));
+  const fixed = ["Your Clan", "Outside the Clan", ...Object.values(AFTERLIVES)];
+  const others = [...new Set(cats.map(placeOf))].filter((place) => !fixed.includes(place)).sort();
+  const groups = new Map([...fixed.slice(0, 2), ...others, ...fixed.slice(2)].map((name) => [name, []]));
   cats.forEach((cat, index) => {
     if (nameOf(cat).toLowerCase().includes(query) || String(cat.ID) === query) groups.get(placeOf(cat)).push(index);
   });
@@ -586,16 +596,7 @@ function mismatches(version) {
   return count;
 }
 
-function load(textContent) {
-  let parsed;
-  try {
-    parsed = JSON.parse(textContent);
-  } catch {
-    return say("Error parsing JSON", true);
-  }
-  if (!Array.isArray(parsed) || !parsed.length || !parsed.every((cat) => cat && typeof cat === "object" && "ID" in cat && "status" in cat)) {
-    return say("Not a clan_cats.json file", true);
-  }
+function loadCats(parsed) {
   cats = parsed;
   originals = cats.map((cat) => JSON.stringify(cat));
   downloaded = JSON.stringify(cats);
@@ -616,10 +617,45 @@ function load(textContent) {
   renderList();
 }
 
-async function openFile(file) {
-  if (!file) return;
-  if (hasUnsaved() && !confirm("Discard unsaved changes?")) return;
-  load(await file.text());
+const isCats = (json) => Array.isArray(json) && json.length > 0
+  && json.every((cat) => cat && typeof cat === "object" && "ID" in cat && "status" in cat);
+
+/** Accepts clan_cats.json, clan.json for Clan names, or both. */
+async function openFiles(files) {
+  if (!files.length) return;
+  let parsed;
+  try {
+    parsed = await Promise.all([...files].map(async (file) => JSON.parse(await file.text())));
+  } catch {
+    return say("Error parsing JSON", true);
+  }
+  const newCats = parsed.find(isCats);
+  const clan = parsed.find((json) => Array.isArray(json?.other_clans));
+  if (!newCats && !(clan && cats.length)) return say("Not a clan_cats.json file", true);
+  if (newCats && hasUnsaved() && !confirm("Discard unsaved changes?")) return;
+  clanNames = Object.fromEntries(list(clan?.other_clans).filter((other) => other.group_ID && (other.prefix || other.name))
+    .map((other) => [other.group_ID, `${other.prefix || other.name}Clan`]));
+  if (newCats) return loadCats(newCats);
+  edit(() => {});
+  say("Loaded Clan names");
+}
+
+/** Open the save files from everything inside a chosen folder. */
+function openFolder(files) {
+  const saves = files.filter((file) => file.name === "clan_cats.json");
+  if (saves.length > 1) return say("Pick a single Clan's folder", true);
+  if (!saves.length) return say("No clan_cats.json in that folder", true);
+  return openFiles([...saves, ...files.filter((file) => file.name === "clan.json")]);
+}
+
+async function openDrop(transfer) {
+  const files = [...transfer.files];
+  const folder = [...transfer.items].map((item) => item.webkitGetAsEntry?.()).find((entry) => entry?.isDirectory);
+  if (!folder) return openFiles(files);
+  const get = (name) => new Promise((resolve) => {
+    folder.getFile(name, {}, (entry) => entry.file(resolve, () => resolve(null)), () => resolve(null));
+  });
+  openFolder((await Promise.all(["clan_cats.json", "clan.json"].map(get))).filter(Boolean));
 }
 
 const hasUnsaved = () => cats.length > 0 && JSON.stringify(cats) !== downloaded;
@@ -635,8 +671,14 @@ function download() {
 GAME_VERSIONS.forEach((version, index) => $("version").append(el("option", { value: index, textContent: version.label })));
 $("version").addEventListener("change", () => edit(() => { data = GAME_VERSIONS[$("version").value]; }));
 $("file").addEventListener("change", (event) => {
-  openFile(event.target.files[0]);
+  const files = [...event.target.files];
   event.target.value = "";
+  openFiles(files);
+});
+$("folder").addEventListener("change", (event) => {
+  const files = [...event.target.files];
+  event.target.value = "";
+  if (files.length) openFolder(files);
 });
 $("search").addEventListener("input", renderList);
 $("save").addEventListener("click", download);
@@ -645,6 +687,6 @@ addEventListener("dragleave", (event) => { if (!event.relatedTarget) document.bo
 addEventListener("drop", (event) => {
   event.preventDefault();
   document.body.classList.remove("dragging");
-  openFile(event.dataTransfer.files[0]);
+  openDrop(event.dataTransfer);
 });
 addEventListener("beforeunload", (event) => { if (hasUnsaved()) event.preventDefault(); });

@@ -72,6 +72,7 @@ function showMenu(select, query = "") {
     let found = options.filter((item) => has(item.text));
     if (!found.length) found = options.filter((item) => has(`${item.group.toLowerCase()} ${item.text}`));
     list.replaceChildren();
+    list.scrollTop = 0;
     shown = [];
     let group = "";
     for (const item of found) {

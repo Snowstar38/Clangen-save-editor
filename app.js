@@ -436,11 +436,7 @@ function renderEditor() {
     editor.replaceChildren(el("p", { textContent: "Select a cat" }));
     return;
   }
-  const white = {
-    "A little white": data.whitePatches.little, "Some white": data.whitePatches.mid,
-    "Lots of white": data.whitePatches.high, "Mostly white": data.whitePatches.mostly,
-    "All white": data.whitePatches.full,
-  };
+  const white = { ...data.whitePatches };
   if (hasExtras) white["Modded"] = EXTRAS.whitePatches;
   const traits = traitsFor(cat);
   const ownFamily = descendants(cat.ID);
@@ -589,10 +585,10 @@ function say(message, isError = false) {
 /** Count saved values that a version's lists do not contain. */
 function mismatches(version) {
   const sets = {
-    pelt_name: version.peltNames, pelt_color: version.peltColours, tint: version.tints,
+    pelt_name: version.peltNames, pelt_color: version.peltColours, tint: Object.values(version.tints).flat(),
     white_patches: Object.values(version.whitePatches).flat(), eye_colour: version.eyes, eye_colour2: version.eyes,
     tortie_base: version.tortiePatterns, tortie_pattern: version.tortiePatterns, tortie_color: version.peltColours,
-    tortie_marking: version.tortieMarkings, backstory: Object.keys(version.backstories),
+    tortie_marking: Object.values(version.tortieMarkings).flat(), backstory: Object.keys(version.backstories),
   };
   const accessories = Object.values(version.accessories).flat();
   let count = 0;

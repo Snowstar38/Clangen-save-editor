@@ -91,23 +91,23 @@ function issuesFor(cat) {
   const issues = [];
   const traits = traitsFor(cat);
   const facets = facetsOf(cat);
-  if (!cat.name_prefix) issues.push("The name needs a prefix.");
+  if (!cat.name_prefix) issues.push("No name prefix");
   if (!traits[cat.trait]) {
-    issues.push(`"${cat.trait}" isn't a trait for this cat's age in ${data.label}, so the game will pick a new one.`);
+    issues.push(`"${cat.trait}" isn't valid at this age, game will reroll it`);
   } else if (facets && !facetsFit(facets, traits[cat.trait])) {
-    issues.push(`These facet numbers don't fit "${cat.trait}", so the game will pick a new trait.`);
+    issues.push(`Facets don't match "${cat.trait}", game will reroll it`);
   }
   if (isTortie(cat) && TORTIE_KEYS.some((key) => !cat[key])) {
-    issues.push("Tortie and calico cats need all four tortie settings.");
+    issues.push("Missing tortie settings");
   }
   for (const mate of list(cat.mate)) {
     const other = byId.get(mate);
-    if (other && !list(other.mate).includes(cat.ID)) issues.push(`${nameOf(other)} doesn't list this cat as a mate.`);
+    if (other && !list(other.mate).includes(cat.ID)) issues.push(`Not listed as ${nameOf(other)}'s mate`);
   }
   if (hasExtras) {
     for (const [group, traitsInGroup] of Object.entries(EXTRAS.groups)) {
       const used = EXTRA_SLOTS.map((slot) => cat[slot]).filter((trait) => trait in traitsInGroup);
-      if (used.length > 1) issues.push(`More than one inheritable trait from the same group: ${group}.`);
+      if (used.length > 1) issues.push(`Multiple inheritable traits: ${group}`);
     }
   }
   return issues;
@@ -287,17 +287,16 @@ function number(cat, label, key, min, max, extra = {}) {
   return field(label, numberInput(cat[key], min, max, (v) => { cat[key] = v; }), extra);
 }
 
-function check(cat, label, key, hint) {
+function check(cat, label, key) {
   const input = el("input", { type: "checkbox", checked: !!cat[key], id: `check-${key}` });
   input.dataset.control = key;
   input.addEventListener("change", () => edit(() => { cat[key] = input.checked; }));
   return el("div", { className: "field check" }, input,
-    el("label", { textContent: label, htmlFor: input.id }),
-    hint && el("p", { className: "hint", textContent: hint }));
+    el("label", { textContent: label, htmlFor: input.id }));
 }
 
 /** A list of removable values with a menu for adding more. */
-function multi(label, values, options, onChange, { labels = {}, hint } = {}) {
+function multi(label, values, options, onChange, { labels = {} } = {}) {
   const chips = values.map((value, index) => el("span", { className: "chip" }, labels[value] ?? readable(value),
     el("button", {
       type: "button", textContent: "×", ariaLabel: `Remove ${labels[value] ?? readable(value)}`,
@@ -306,7 +305,7 @@ function multi(label, values, options, onChange, { labels = {}, hint } = {}) {
   const add = select(null, options, (value) => { if (value) onChange([...values, value]); }, {
     labels, none: "Add…", disabled: values,
   });
-  const box = field(label, add, { hint });
+  const box = field(label, add);
   if (chips.length) box.insertBefore(el("div", { className: "chips" }, ...chips), add);
   return box;
 }
@@ -326,18 +325,18 @@ function catOptions(exclude) {
   return groups;
 }
 
-function catPicker(cat, label, key, set, exclude = new Set([cat.ID]), hint) {
+function catPicker(cat, label, key, set, exclude = new Set([cat.ID])) {
   const value = cat[key] || null;
   const options = catOptions(exclude);
   // Keep the saved cat selectable even when it would not be offered.
   if (value && byId.has(value) && exclude.has(value)) options["Currently set"] = [value];
-  return field(label, select(value, options, set, { labels: catLabels(value ? [value] : []), none: "None" }), { hint });
+  return field(label, select(value, options, set, { labels: catLabels(value ? [value] : []), none: "None" }));
 }
 
-function catMulti(cat, label, key, set, hint) {
+function catMulti(cat, label, key, set) {
   const values = list(cat[key]);
   return multi(label, values, catOptions(new Set([cat.ID])), set ?? ((v) => { cat[key] = v; }), {
-    labels: catLabels(values), hint,
+    labels: catLabels(values),
   });
 }
 
@@ -352,7 +351,7 @@ function skillField(cat, label, slot) {
     none: "None",
   });
   const tier = learning ? 0 : Math.min(Math.floor(Number(points) / 10) + 1, 3);
-  const box = field(label, menu, { hint: path ? `Shows as "${data.skills[path]?.[tier] ?? readable(path)}"` : null });
+  const box = field(label, menu, { hint: path ? data.skills[path]?.[tier] : null });
   if (path) {
     const amount = numberInput(points, 0, SKILL_MAX, (n) => write(path, n, learning));
     amount.dataset.control = `${slot}-points`;
@@ -370,7 +369,7 @@ function skillField(cat, label, slot) {
 function facetFields(cat) {
   const values = facetsOf(cat);
   if (!values) {
-    return el("p", { className: "hint", textContent: "This cat has no facet numbers. The game will create them to match the trait." });
+    return el("p", { className: "hint", textContent: "No facets" });
   }
   const ranges = traitsFor(cat)[cat.trait];
   const grid = el("div", { className: "facets" });
@@ -384,11 +383,11 @@ function facetFields(cat) {
       cat.facets = values.join(",");
     }));
     grid.append(el("label", {}, shown, input,
-      ranges && el("span", { className: "hint", textContent: `${cat.trait} is ${ranges[i][0]} to ${ranges[i][1]}` })));
+      ranges && el("span", { className: "hint", textContent: `${ranges[i][0]}-${ranges[i][1]}` })));
   });
   const fits = Object.entries(traitsFor(cat)).filter(([, r]) => facetsFit(values, r)).map(([name]) => name);
   return el("div", { className: "field wide" }, el("span", { className: "label", textContent: "Facets" }), grid,
-    el("p", { className: "hint", textContent: fits.length ? `Traits that fit these numbers: ${fits.join(", ")}.` : "No trait fits these numbers." }));
+    el("p", { className: "hint", textContent: `Matches: ${fits.join(", ") || "none"}` }));
 }
 
 function rankField(cat) {
@@ -396,9 +395,7 @@ function rankField(cat) {
   const editable = typeof cat.status === "object" && placeOf(cat) === "Your Clan" && EDITABLE_RANKS.includes(rank);
   if (editable) return field("Rank", select(rank, EDITABLE_RANKS, (value) => setRank(cat, value)));
   const input = el("input", { type: "text", value: rank, disabled: true });
-  const hint = ["leader", "deputy", "medicine cat"].includes(rank) && placeOf(cat) === "Your Clan"
-    ? "Change this rank in the game." : null;
-  return field("Rank", input, { hint });
+  return field("Rank", input);
 }
 
 function extraField(cat, label, slot) {
@@ -421,7 +418,7 @@ function renderEditor() {
   const cat = cats[current];
   const editor = $("editor");
   if (!cat) {
-    editor.replaceChildren(el("p", { textContent: "Choose a cat from the list." }));
+    editor.replaceChildren(el("p", { textContent: "Select a cat" }));
     return;
   }
   const white = {
@@ -441,7 +438,7 @@ function renderEditor() {
       el("div", {}, el("h2", { textContent: nameOf(cat) }),
         el("p", { textContent: `ID ${cat.ID}, ${rankOf(cat)}, ${placeOf(cat)}` })),
       el("button", {
-        type: "button", textContent: "Undo changes to this cat", disabled: !isChanged(current),
+        type: "button", textContent: "Undo changes", disabled: !isChanged(current),
         onclick: () => edit(() => undo(current)),
       })),
     issues.length ? el("ul", { className: "issues" }, ...issues.map((issue) => el("li", { textContent: issue }))) : null,
@@ -452,11 +449,10 @@ function renderEditor() {
       choice(cat, "Sex", "gender", ["female", "male"]),
       text(cat, "Gender", "gender_align", {
         suggest: ["female", "male", "trans female", "trans male", "nonbinary"],
-        hint: "Pronouns are saved separately. You can change them in the game.",
       }),
       rankField(cat),
       number(cat, "Experience", "experience", 0, 321),
-      check(cat, "Use the suffix instead of -kit, -paw or -star", "specsuffix_hidden"),
+      check(cat, "Hide -kit/-paw/-star", "specsuffix_hidden"),
       choice(cat, "Backstory", "backstory", Object.keys(data.backstories), {
         hint: data.backstories[cat.backstory], wide: true,
       })),
@@ -491,24 +487,22 @@ function renderEditor() {
       choice(cat, "Second eye color", "eye_colour2", data.eyes, { none: "Same as first" }),
       choice(cat, "Skin", "skin", data.skins),
       multi("Accessories", list(cat.accessory), data.accessories, (v) => { cat.accessory = v; }, { labels: data.accessoryLabels }),
-      multi("Scars", list(cat.scars), data.scars, (v) => { cat.scars = v; }, {
-        hint: "Scars change the sprite only. They don't add a condition.",
-      })),
+      multi("Scars", list(cat.scars), data.scars, (v) => { cat.scars = v; })),
     section("Poses",
       ...Object.entries({ newborn: "Newborn", kitten: "Kitten", adolescent: "Adolescent", adult: "Adult", senior: "Senior", para_adult: "Paralyzed" })
         .map(([key, label]) => choice(cat, label, `sprite_${key}`, data.poses[key])),
       check(cat, "Face the other way", "reverse"),
-      check(cat, "Paralyzed", "paralyzed", "Unticking this won't remove the condition from a cat that already has it.")),
+      check(cat, "Paralyzed", "paralyzed")),
     section("Family",
       catPicker(cat, "Parent 1", "parent1", (id) => setParent(cat, "parent1", id), new Set([...ownFamily, cat.parent2])),
       catPicker(cat, "Parent 2", "parent2", (id) => setParent(cat, "parent2", id), new Set([...ownFamily, cat.parent1])),
       catMulti(cat, "Adoptive parents", "adoptive_parents"),
-      catMulti(cat, "Mates", "mate", (ids) => setMates(cat, ids), "Updates both cats."),
+      catMulti(cat, "Mates", "mate", (ids) => setMates(cat, ids)),
       catMulti(cat, "Previous mates", "previous_mates")),
     section("Training",
-      catPicker(cat, "Mentor", "mentor", (id) => setMentor(cat, id), undefined, "Updates both cats."),
+      catPicker(cat, "Mentor", "mentor", (id) => setMentor(cat, id)),
       catMulti(cat, "Former mentors", "former_mentor"),
-      catMulti(cat, "Current apprentices", "current_apprentice", (ids) => setApprentices(cat, ids), "Updates both cats."),
+      catMulti(cat, "Current apprentices", "current_apprentice", (ids) => setApprentices(cat, ids)),
       catMulti(cat, "Former apprentices", "former_apprentices"),
       number(cat, "Patrols with mentor", "patrol_with_mentor", 0, null)),
     section("Other settings",
@@ -543,10 +537,10 @@ function renderList() {
       nodes.push(button);
     }
   }
-  $("cats").replaceChildren(...(nodes.length ? nodes : [el("p", { textContent: "No cats match." })]));
+  $("cats").replaceChildren(...(nodes.length ? nodes : [el("p", { textContent: "No matches" })]));
   const count = cats.filter((_, index) => isChanged(index)).length;
   $("save").disabled = !count && !hasUnsaved();
-  $("save").textContent = count ? `Download save (${count} changed)` : "Download save";
+  $("save").textContent = count ? `Save File (${count})` : "Save File";
 }
 
 function open(index) {
@@ -597,10 +591,10 @@ function load(textContent) {
   try {
     parsed = JSON.parse(textContent);
   } catch {
-    return say("That file isn't valid JSON, so it can't be opened. Check that it's the right file.", true);
+    return say("Error parsing JSON", true);
   }
   if (!Array.isArray(parsed) || !parsed.length || !parsed.every((cat) => cat && typeof cat === "object" && "ID" in cat && "status" in cat)) {
-    return say("That doesn't look like a clan_cats.json file. It's in your Clan's folder, inside saves.", true);
+    return say("Not a clan_cats.json file", true);
   }
   cats = parsed;
   originals = cats.map((cat) => JSON.stringify(cat));
@@ -617,14 +611,14 @@ function load(textContent) {
   $("workspace").hidden = false;
   $("search").value = "";
   current = Math.max(cats.findIndex((cat) => placeOf(cat) === "Your Clan"), 0);
-  say(`Opened ${cats.length} cats.`);
+  say(`Loaded ${cats.length} cats`);
   renderEditor();
   renderList();
 }
 
 async function openFile(file) {
   if (!file) return;
-  if (hasUnsaved() && !confirm("Open another file and lose the changes you haven't downloaded?")) return;
+  if (hasUnsaved() && !confirm("Discard unsaved changes?")) return;
   load(await file.text());
 }
 
@@ -635,7 +629,7 @@ function download() {
   el("a", { href: url, download: "clan_cats.json" }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   downloaded = JSON.stringify(cats);
-  say("Downloaded. Use it to replace clan_cats.json in your Clan's folder while ClanGen is closed. If your browser added a number to the name, remove it.");
+  say("File saved!");
 }
 
 GAME_VERSIONS.forEach((version, index) => $("version").append(el("option", { value: index, textContent: version.label })));

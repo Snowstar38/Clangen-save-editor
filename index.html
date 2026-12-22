@@ -3,31 +3,22 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ClanGen Save Editor</title>
+  <title>Clangen Save Editor</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="bar">
-    <h1>ClanGen Save Editor</h1>
+    <h1>Clangen Save Editor</h1>
     <div class="bar-actions">
-      <label class="version" id="versionBox" hidden>Game version <select id="version"></select></label>
-      <label class="button" for="file">Open file</label>
+      <label class="version" id="versionBox" hidden>Version <select id="version"></select></label>
+      <label class="button" for="file">Load clan_cats.json</label>
       <input type="file" id="file" accept=".json,application/json">
-      <button id="save" class="primary" disabled>Download save</button>
+      <button id="save" class="primary" disabled>Save File</button>
     </div>
   </header>
   <p id="message" role="status" hidden></p>
 
-  <main id="welcome">
-    <h2>Open a Clan's clan_cats.json</h2>
-    <p>In ClanGen, go to Settings and choose <b>Open Data Directory</b>. Then open <b>saves</b> and the folder named after your Clan. You can also drop the file anywhere on this page.</p>
-    <ol>
-      <li>Close ClanGen and make a copy of your Clan's folder.</li>
-      <li>Open <b>clan_cats.json</b> here and make your changes.</li>
-      <li>Download the save and use it to replace the original. It must be named exactly <b>clan_cats.json</b>.</li>
-    </ol>
-    <p>Your save stays on your computer. Nothing is uploaded.</p>
-  </main>
+  <main id="welcome">Load a clan_cats.json file to view cat data</main>
 
   <div id="workspace" hidden>
     <nav aria-label="Cats">
@@ -36,8 +27,6 @@
     </nav>
     <main id="editor"></main>
   </div>
-
-  <footer>An unofficial fan tool for <a href="https://clangen.io">ClanGen</a>.</footer>
 
   <script src="game-data.js"></script>
   <script src="extras.js"></script>

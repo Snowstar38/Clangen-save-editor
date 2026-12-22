@@ -228,7 +228,9 @@ function el(tag, props = {}, ...children) {
 /** Apply an edit, then redraw while keeping scroll position and focus. */
 function edit(change) {
   const focused = document.activeElement?.dataset?.control;
+  const before = JSON.stringify(cats);
   change();
+  if (JSON.stringify(cats) !== before) say("");
   renderEditor();
   renderList();
   if (focused) document.querySelector(`[data-control="${focused}"]`)?.focus({ preventScroll: true });

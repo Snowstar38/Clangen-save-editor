@@ -26,7 +26,12 @@ let current = null;
 let data = GAME_VERSIONS[0];
 let hasExtras = false;
 let clanNames = {};
-let downloaded = "";
+// The chosen folder and the clan_cats.json text last seen in it. Without a
+// folder handle, saving falls back to a download.
+let folder = null;
+let diskText = "";
+let backedUp = false;
+let savedState = "";
 let nextControl = 0;
 
 /* ---------- reading cats ---------- */
@@ -597,9 +602,10 @@ function mismatches(version) {
 }
 
 function loadCats(parsed) {
+  folder = null;
   cats = parsed;
   originals = cats.map((cat) => JSON.stringify(cat));
-  downloaded = JSON.stringify(cats);
+  savedState = JSON.stringify(cats);
   byId = new Map(cats.map((cat) => [cat.ID, cat]));
   hasExtras = cats.some((cat) => EXTRA_SLOTS.some((slot) => slot in cat));
   const scores = GAME_VERSIONS.map(mismatches);
@@ -635,7 +641,10 @@ async function openFiles(files) {
   if (newCats && hasUnsaved() && !confirm("Discard unsaved changes?")) return;
   clanNames = Object.fromEntries(list(clan?.other_clans).filter((other) => other.group_ID && (other.prefix || other.name))
     .map((other) => [other.group_ID, `${other.prefix || other.name}Clan`]));
-  if (newCats) return loadCats(newCats);
+  if (newCats) {
+    loadCats(newCats);
+    return true;
+  }
   edit(() => {});
   say("Loaded Clan names");
 }
@@ -648,6 +657,31 @@ function openFolder(files) {
   return openFiles([...saves, ...files.filter((file) => file.name === "clan.json")]);
 }
 
+const readFile = async (handle, name) => (await handle.getFileHandle(name)).getFile();
+
+async function writeFile(handle, name, text) {
+  const stream = await (await handle.getFileHandle(name, { create: true })).createWritable();
+  await stream.write(text);
+  await stream.close();
+}
+
+async function pickFolder() {
+  if (!window.showDirectoryPicker) return $("folder").click();
+  let handle;
+  try {
+    handle = await showDirectoryPicker({ id: "clan", mode: "readwrite" });
+  } catch {
+    // Chrome reports a cancelled picker and a blocked system folder the same way.
+    if (!cats.length) say("Folder blocked? Drop it on the page instead");
+    return;
+  }
+  const files = await Promise.all(["clan_cats.json", "clan.json"].map((name) => readFile(handle, name).catch(() => null)));
+  if (!(await openFolder(files.filter(Boolean)))) return;
+  folder = handle;
+  diskText = await files[0].text();
+  backedUp = false;
+}
+
 async function openDrop(transfer) {
   const files = [...transfer.files];
   const folder = [...transfer.items].map((item) => item.webkitGetAsEntry?.()).find((entry) => entry?.isDirectory);
@@ -658,13 +692,30 @@ async function openDrop(transfer) {
   openFolder((await Promise.all(["clan_cats.json", "clan.json"].map(get))).filter(Boolean));
 }
 
-const hasUnsaved = () => cats.length > 0 && JSON.stringify(cats) !== downloaded;
+const hasUnsaved = () => cats.length > 0 && JSON.stringify(cats) !== savedState;
 
-function download() {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(cats, null, 4)], { type: "application/json" }));
-  el("a", { href: url, download: "clan_cats.json" }).click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  downloaded = JSON.stringify(cats);
+async function save() {
+  const state = JSON.stringify(cats);
+  const text = JSON.stringify(cats, null, 4);
+  if (folder) {
+    try {
+      const current = await readFile(folder, "clan_cats.json").then((file) => file.text(), () => null);
+      if (current !== null && current !== diskText && !confirm("clan_cats.json changed since you loaded it. Overwrite?")) return;
+      if (current !== null && (!backedUp || current !== diskText)) {
+        await writeFile(folder, "clan_cats_backup.json", current);
+        backedUp = true;
+      }
+      await writeFile(folder, "clan_cats.json", text);
+    } catch (error) {
+      return say(`Couldn't save: ${error.message}`, true);
+    }
+    diskText = text;
+  } else {
+    const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    el("a", { href: url, download: "clan_cats.json" }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  savedState = state;
   say("File saved!");
 }
 
@@ -676,7 +727,8 @@ $("folder").addEventListener("change", (event) => {
   if (files.length) openFolder(files);
 });
 $("search").addEventListener("input", renderList);
-$("save").addEventListener("click", download);
+$("save").addEventListener("click", save);
+$("load").addEventListener("click", pickFolder);
 addEventListener("dragover", (event) => { event.preventDefault(); document.body.classList.add("dragging"); });
 addEventListener("dragleave", (event) => { if (!event.relatedTarget) document.body.classList.remove("dragging"); });
 addEventListener("drop", (event) => {

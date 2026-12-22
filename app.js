@@ -31,6 +31,7 @@ let clanNames = {};
 let folder = null;
 let diskText = "";
 let backedUp = false;
+let lastFolder = null;
 let savedState = "";
 let nextControl = 0;
 
@@ -615,6 +616,7 @@ function loadCats(parsed) {
   $("version").value = String(index);
   $("versionBox").hidden = false;
   $("welcome").hidden = true;
+  $("reopen").hidden = true;
   $("workspace").hidden = false;
   $("search").value = "";
   current = Math.max(cats.findIndex((cat) => placeOf(cat) === "Your Clan"), 0);
@@ -669,17 +671,50 @@ async function pickFolder() {
   if (!window.showDirectoryPicker) return $("folder").click();
   let handle;
   try {
-    handle = await showDirectoryPicker({ id: "clan", mode: "readwrite" });
+    handle = await showDirectoryPicker({ id: "clan", mode: "readwrite", ...(lastFolder && { startIn: lastFolder }) });
   } catch {
     // Chrome reports a cancelled picker and a blocked system folder the same way.
     if (!cats.length) say("Folder blocked? Drop it on the page instead");
     return;
   }
+  await openHandle(handle);
+}
+
+async function reopen() {
+  const access = { mode: "readwrite" };
+  try {
+    if (await lastFolder.queryPermission(access) !== "granted" && await lastFolder.requestPermission(access) !== "granted") return;
+  } catch {
+    return say("Couldn't open that folder", true);
+  }
+  await openHandle(lastFolder);
+}
+
+/** Run one request against the store that remembers the last folder. */
+function remember(mode, request) {
+  return new Promise((resolve, reject) => {
+    const opening = indexedDB.open("clangen-save-editor", 1);
+    opening.onupgradeneeded = () => opening.result.createObjectStore("folders");
+    opening.onerror = () => reject(opening.error);
+    opening.onsuccess = () => {
+      const db = opening.result;
+      const transaction = db.transaction("folders", mode);
+      const result = request(transaction.objectStore("folders"));
+      transaction.oncomplete = () => { db.close(); resolve(result.result); };
+      transaction.onabort = () => { db.close(); reject(transaction.error); };
+    };
+  });
+}
+
+async function openHandle(handle) {
   const files = await Promise.all(["clan_cats.json", "clan.json"].map((name) => readFile(handle, name).catch(() => null)));
   if (!(await openFolder(files.filter(Boolean)))) return;
   folder = handle;
   diskText = await files[0].text();
   backedUp = false;
+  lastFolder = handle;
+  // Remembering is optional, so a browser that refuses is ignored.
+  await remember("readwrite", (store) => store.put(handle, "last")).catch(() => {});
 }
 
 async function openDrop(transfer) {
@@ -729,6 +764,13 @@ $("folder").addEventListener("change", (event) => {
 $("search").addEventListener("input", renderList);
 $("save").addEventListener("click", save);
 $("load").addEventListener("click", pickFolder);
+$("reopen").addEventListener("click", reopen);
+remember("readonly", (store) => store.get("last")).then((handle) => {
+  if (!handle?.queryPermission) return;
+  lastFolder = handle;
+  $("reopen").textContent = `Open ${handle.name}`;
+  $("reopen").hidden = cats.length > 0;
+}).catch(() => {});
 addEventListener("dragover", (event) => { event.preventDefault(); document.body.classList.add("dragging"); });
 addEventListener("dragleave", (event) => { if (!event.relatedTarget) document.body.classList.remove("dragging"); });
 addEventListener("drop", (event) => {
